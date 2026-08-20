@@ -1,81 +1,6 @@
-/*
-  HBnB - Simple Web Client
-  scripts.js
-*/
+const API_URL = 'http://127.0.0.1:5000/api/v1';
 
-/* =========================
-   API
-========================= */
-
-const API_URL =
-    'https://web-5000-65-220.cod-eu-west-3.hbtn.io/api/v1';
-
-
-/* =========================
-   LOGIN
-========================= */
-
-document.addEventListener('DOMContentLoaded', () => {
-    const loginForm = document.getElementById('login-form');
-
-    if (!loginForm) {
-        return;
-    }
-
-    loginForm.addEventListener('submit', async (event) => {
-        event.preventDefault();
-
-        const email = document.getElementById('email').value.trim();
-        const password = document.getElementById('password').value;
-
-        try {
-            const response = await fetch(
-                `${API_URL}/auth/login`,
-                {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        email: email,
-                        password: password
-                    })
-                }
-            );
-
-            const data = await response.json();
-
-            if (response.ok) {
-                document.cookie =
-                    `token=${data.access_token}; path=/`;
-
-                window.location.href = 'index.html';
-            } else {
-                alert(
-                    'Login failed: ' +
-                    (
-                        data.message ||
-                        data.msg ||
-                        'Invalid email or password'
-                    )
-                );
-            }
-
-        } catch (error) {
-            console.error('Login error:', error);
-
-            alert(
-                'An error occurred while logging in.'
-            );
-        }
-    });
-});
-
-
-/* =========================
-   COOKIE
-========================= */
-
+// Get a cookie value
 function getCookie(name) {
     const cookies = document.cookie.split(';');
 
@@ -90,95 +15,105 @@ function getCookie(name) {
     return null;
 }
 
-
-/* =========================
-   GET USER ID FROM JWT
-========================= */
-
-function getUserIdFromToken(token) {
+// Login user
+async function loginUser(email, password) {
     try {
-        if (!token) {
-            return null;
-        }
-
-        const parts = token.split('.');
-
-        if (parts.length !== 3) {
-            console.error('Invalid JWT token');
-            return null;
-        }
-
-        let payload = parts[1];
-
-        /*
-         * Fix Base64URL padding
-         */
-        payload = payload
-            .replace(/-/g, '+')
-            .replace(/_/g, '/');
-
-        while (payload.length % 4) {
-            payload += '=';
-        }
-
-        const decodedPayload =
-            JSON.parse(atob(payload));
-
-        console.log(
-            'JWT payload:',
-            decodedPayload
+        const response = await fetch(
+            `${API_URL}/auth/login`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    email: email,
+                    password: password
+                })
+            }
         );
 
-        return decodedPayload.sub || null;
+        const data = await response.json();
 
+        if (response.ok) {
+            document.cookie =
+                `token=${data.access_token}; path=/`;
+
+            window.location.href = 'index.html';
+        } else {
+            alert(
+                'Login failed: ' +
+                (
+                    data.message ||
+                    data.msg ||
+                    'Invalid email or password'
+                )
+            );
+        }
     } catch (error) {
-        console.error(
-            'Failed to decode token:',
-            error
-        );
-
-        return null;
+        console.error('Login error:', error);
+        alert('An error occurred while logging in.');
     }
 }
 
+// Set up login form
+function setupLogin() {
+    const loginForm =
+        document.getElementById('login-form');
 
-/* =========================
-   HOME PAGE AUTHENTICATION
-========================= */
+    if (!loginForm) {
+        return;
+    }
 
+    loginForm.addEventListener(
+        'submit',
+        async (event) => {
+            event.preventDefault();
+
+            const email =
+                document.getElementById('email').value.trim();
+
+            const password =
+                document.getElementById('password').value;
+
+            await loginUser(email, password);
+        }
+    );
+}
+
+// Check authentication and display login link
 function checkAuthentication() {
     const token = getCookie('token');
+
     const loginLink =
         document.getElementById('login-link');
 
-    if (!loginLink) {
-        return;
+    if (loginLink) {
+        if (token) {
+            loginLink.style.display = 'none';
+        } else {
+            loginLink.style.display = 'block';
+        }
     }
 
-    if (!token) {
-        loginLink.style.display = 'block';
-        return;
-    }
-
-    loginLink.style.display = 'none';
-
+    // Fetch places whether a user is logged in or not
     fetchPlaces(token);
 }
 
-
-/* =========================
-   FETCH PLACES
-========================= */
-
+// Fetch places from API
 async function fetchPlaces(token) {
     try {
+        const headers = {};
+
+        if (token) {
+            headers['Authorization'] =
+                `Bearer ${token}`;
+        }
+
         const response = await fetch(
             `${API_URL}/places/`,
             {
                 method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
+                headers: headers
             }
         );
 
@@ -191,9 +126,7 @@ async function fetchPlaces(token) {
         }
 
         const places = await response.json();
-
         displayPlaces(places);
-
     } catch (error) {
         console.error(
             'Error fetching places:',
@@ -202,11 +135,7 @@ async function fetchPlaces(token) {
     }
 }
 
-
-/* =========================
-   DISPLAY PLACES
-========================= */
-
+// Display all places on index.html
 function displayPlaces(places) {
     const placesList =
         document.getElementById('places-list');
@@ -217,25 +146,23 @@ function displayPlaces(places) {
 
     placesList.innerHTML = '';
 
+    if (!places || places.length === 0) {
+        placesList.innerHTML =
+            '<p>No places available.</p>';
+        return;
+    }
+
     places.forEach((place) => {
         const placeCard =
             document.createElement('article');
 
         placeCard.className = 'place-card';
-
         placeCard.dataset.price = place.price;
 
         placeCard.innerHTML = `
-            <h2>${place.title}</h2>
-
-            <p>
-                Price per night: $${place.price}
-            </p>
-
-            <p>
-                ${place.description}
-            </p>
-
+            <h2>${place.name || place.title || 'Place'}</h2>
+            <p>Price per night: $${place.price}</p>
+            <p>${place.description || ''}</p>
             <a
                 href="place.html?id=${encodeURIComponent(place.id)}"
                 class="details-button"
@@ -248,11 +175,7 @@ function displayPlaces(places) {
     });
 }
 
-
-/* =========================
-   PRICE FILTER
-========================= */
-
+// Set up price filter options
 function setupPriceFilter() {
     const priceFilter =
         document.getElementById('price-filter');
@@ -262,10 +185,10 @@ function setupPriceFilter() {
     }
 
     const prices = [
+        'All',
         10,
         50,
-        100,
-        'All'
+        100
     ];
 
     priceFilter.innerHTML = '';
@@ -283,9 +206,11 @@ function setupPriceFilter() {
 
         priceFilter.appendChild(option);
     });
+
+    priceFilter.value = 'All';
 }
 
-
+// Filter displayed places without reloading the page
 function filterPlaces() {
     const priceFilter =
         document.getElementById('price-filter');
@@ -315,42 +240,39 @@ function filterPlaces() {
     });
 }
 
+// Set up index.html
+function setupIndex() {
+    const placesList =
+        document.getElementById('places-list');
 
-/* =========================
-   GET PLACE ID
-========================= */
+    if (!placesList) {
+        return;
+    }
 
-function getPlaceIdFromURL() {
-    const params =
-        new URLSearchParams(
-            window.location.search
+    setupPriceFilter();
+    checkAuthentication();
+
+    const priceFilter =
+        document.getElementById('price-filter');
+
+    if (priceFilter) {
+        priceFilter.addEventListener(
+            'change',
+            filterPlaces
         );
-
-    const placeId =
-        params.get('id');
-
-    console.log(
-        'URL:',
-        window.location.href
-    );
-
-    console.log(
-        'Place ID:',
-        placeId
-    );
-
-    return placeId;
+    }
 }
 
+// Get a place ID from ?id= in the URL
+function getPlaceIdFromURL() {
+    const params =
+        new URLSearchParams(window.location.search);
 
-/* =========================
-   PLACE DETAILS
-========================= */
+    return params.get('id');
+}
 
-async function fetchPlaceDetails(
-    token,
-    placeId
-) {
+// Fetch selected place details
+async function fetchPlaceDetails(token, placeId) {
     try {
         const headers = {};
 
@@ -360,7 +282,7 @@ async function fetchPlaceDetails(
         }
 
         const response = await fetch(
-            `${API_URL}/places/${encodeURIComponent(placeId)}`,
+            `${API_URL}/places/${placeId}`,
             {
                 method: 'GET',
                 headers: headers
@@ -368,238 +290,102 @@ async function fetchPlaceDetails(
         );
 
         if (!response.ok) {
-            console.error(
-                'Failed to fetch place:',
-                response.status
+            throw new Error(
+                `Failed to fetch place details: ${response.status}`
             );
-            return;
         }
 
-        const place =
-            await response.json();
+        const place = await response.json();
 
         displayPlaceDetails(place);
-
-        fetchReviews(
-            placeId,
-            token
-        );
-
+        displayReviews(place.reviews || []);
     } catch (error) {
         console.error(
             'Error fetching place details:',
             error
         );
-    }
-}
 
+        const placeDetails =
+            document.getElementById('place-details');
 
-/* =========================
-   PLACE AUTHENTICATION
-========================= */
-
-function checkPlaceAuthentication() {
-    const token =
-        getCookie('token');
-
-    const placeId =
-        getPlaceIdFromURL();
-
-    const addReviewSection =
-        document.getElementById(
-            'add-review'
-        );
-
-    const reviewLink =
-        document.getElementById(
-            'add-review-link'
-        );
-
-    if (!placeId) {
-        console.error(
-            'Place ID is missing from URL.'
-        );
-
-        return;
-    }
-
-    /*
-     * Show/hide review section
-     */
-    if (addReviewSection) {
-        if (token) {
-            addReviewSection.style.display =
-                'block';
-        } else {
-            addReviewSection.style.display =
-                'none';
+        if (placeDetails) {
+            placeDetails.innerHTML =
+                '<p>Unable to load place details.</p>';
         }
     }
-
-    /*
-     * IMPORTANT:
-     * Send the place ID to add_review.html
-     */
-    if (reviewLink && token) {
-        const reviewUrl =
-            `add_review.html?id=${encodeURIComponent(placeId)}`;
-
-        reviewLink.href = reviewUrl;
-
-        console.log(
-            'Review URL:',
-            reviewUrl
-        );
-    }
-
-    fetchPlaceDetails(
-        token,
-        placeId
-    );
 }
 
-
-/* =========================
-   DISPLAY PLACE DETAILS
-========================= */
-
+// Display selected place details on place.html
 function displayPlaceDetails(place) {
     const placeDetails =
-        document.getElementById(
-            'place-details'
-        );
+        document.getElementById('place-details');
 
     if (!placeDetails) {
         return;
     }
 
-    placeDetails.innerHTML = `
-        <h1>${place.title}</h1>
+    placeDetails.innerHTML = '';
 
-        <div class="place-info">
+    const title = document.createElement('h1');
+    title.textContent =
+        place.name || place.title || 'Place Details';
 
-            <p>
-                <strong>
-                    Price per night:
-                </strong>
+    const description = document.createElement('p');
+    description.textContent =
+        place.description || 'No description available.';
 
-                $${place.price}
-            </p>
+    const price = document.createElement('p');
+    price.textContent =
+        `Price per night: $${place.price}`;
 
-            <p>
-                <strong>
-                    Description:
-                </strong>
+    const amenitiesTitle =
+        document.createElement('h2');
+    amenitiesTitle.textContent = 'Amenities';
 
-                ${place.description}
-            </p>
+    const amenitiesList =
+        document.createElement('ul');
 
-            <p>
-                <strong>
-                    Amenities:
-                </strong>
-            </p>
+    if (place.amenities && place.amenities.length > 0) {
+        place.amenities.forEach((amenity) => {
+            const amenityItem =
+                document.createElement('li');
 
-            <ul>
-                ${
-                    place.amenities &&
-                    place.amenities.length
-                        ? place.amenities
-                            .map(
-                                (amenity) => `
-                                    <li>
-                                        ${
-                                            amenity.name ||
-                                            amenity
-                                        }
-                                    </li>
-                                `
-                            )
-                            .join('')
-                        : `
-                            <li>
-                                No amenities listed
-                            </li>
-                        `
-                }
-            </ul>
+            amenityItem.textContent =
+                amenity.name || amenity;
 
-        </div>
-    `;
-}
+            amenitiesList.appendChild(amenityItem);
+        });
+    } else {
+        const noAmenities =
+            document.createElement('li');
 
+        noAmenities.textContent =
+            'No amenities available.';
 
-/* =========================
-   FETCH REVIEWS
-========================= */
-
-async function fetchReviews(
-    placeId,
-    token
-) {
-    try {
-        const headers = {};
-
-        if (token) {
-            headers['Authorization'] =
-                `Bearer ${token}`;
-        }
-
-        const response = await fetch(
-            `${API_URL}/places/${encodeURIComponent(placeId)}/reviews`,
-            {
-                method: 'GET',
-                headers: headers
-            }
-        );
-
-        if (!response.ok) {
-            console.error(
-                'Failed to fetch reviews:',
-                response.status
-            );
-
-            return;
-        }
-
-        const reviews =
-            await response.json();
-
-        displayReviews(reviews);
-
-    } catch (error) {
-        console.error(
-            'Error fetching reviews:',
-            error
-        );
+        amenitiesList.appendChild(noAmenities);
     }
+
+    placeDetails.appendChild(title);
+    placeDetails.appendChild(description);
+    placeDetails.appendChild(price);
+    placeDetails.appendChild(amenitiesTitle);
+    placeDetails.appendChild(amenitiesList);
 }
 
-
-/* =========================
-   DISPLAY REVIEWS
-========================= */
-
+// Display reviews on place.html
 function displayReviews(reviews) {
     const reviewsSection =
-        document.getElementById(
-            'reviews'
-        );
+        document.getElementById('reviews');
 
     if (!reviewsSection) {
         return;
     }
 
-    reviewsSection.innerHTML =
-        '<h2>Reviews</h2>';
+    reviewsSection.innerHTML = '<h2>Reviews</h2>';
 
     if (!reviews || reviews.length === 0) {
-        reviewsSection.innerHTML += `
-            <p>
-                No reviews yet.
-            </p>
-        `;
-
+        reviewsSection.innerHTML +=
+            '<p>No reviews yet.</p>';
         return;
     }
 
@@ -607,156 +393,102 @@ function displayReviews(reviews) {
         const reviewCard =
             document.createElement('article');
 
-        reviewCard.className =
-            'review-card';
+        reviewCard.className = 'review-card';
+
+        const rating = review.rating || 'N/A';
+        const reviewText =
+            review.text || review.comment || '';
 
         reviewCard.innerHTML = `
-            <p>
-                <strong>User:</strong>
-                ${review.user_id}
-            </p>
-
-            <p>
-                ${review.text}
-            </p>
-
-            <p>
-                Rating:
-                ${review.rating}/5
-            </p>
+            <p>Rating: ${rating}/5</p>
+            <p>${reviewText}</p>
         `;
 
-        reviewsSection.appendChild(
-            reviewCard
-        );
+        reviewsSection.appendChild(reviewCard);
     });
 }
 
+// Set up place.html
+function setupPlacePage() {
+    const placeDetails =
+        document.getElementById('place-details');
 
-/* =========================
-   SUBMIT REVIEW
-========================= */
+    if (!placeDetails) {
+        return;
+    }
 
-async function submitReview(
-    token,
-    placeId,
-    reviewText,
-    rating
-) {
-    console.log(
-        '========== SUBMIT REVIEW =========='
-    );
+    const placeId = getPlaceIdFromURL();
+    const token = getCookie('token');
 
-    console.log(
-        'Place ID:',
-        placeId
-    );
+    const addReviewSection =
+        document.getElementById('add-review');
 
-    console.log(
-        'Review:',
-        reviewText
-    );
+    const addReviewLink =
+        document.getElementById('add-review-link');
 
-    console.log(
-        'Rating:',
-        rating
-    );
+    // Show Add a Review only for authenticated users
+    if (addReviewSection) {
+        if (token) {
+            addReviewSection.style.display = 'block';
 
-    const userId =
-        getUserIdFromToken(token);
-
-    console.log(
-        'User ID:',
-        userId
-    );
-
-    if (!userId) {
-        alert(
-            'Unable to identify the current user.'
-        );
-
-        return false;
+            if (addReviewLink && placeId) {
+                addReviewLink.href =
+                    `add_review.html?id=${encodeURIComponent(placeId)}`;
+            }
+        } else {
+            addReviewSection.style.display = 'none';
+        }
     }
 
     if (!placeId) {
-        alert(
-            'Place ID is missing.'
-        );
-
-        return false;
+        placeDetails.innerHTML =
+            '<p>Place ID is missing from the URL.</p>';
+        return;
     }
 
+    fetchPlaceDetails(token, placeId);
+}
+
+// Submit review to API
+async function submitReview(token, placeId, reviewText, rating) {
     try {
         const response = await fetch(
             `${API_URL}/reviews/`,
             {
                 method: 'POST',
-
                 headers: {
-                    'Content-Type':
-                        'application/json',
-
-                    'Authorization':
-                        `Bearer ${token}`
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
                 },
-
                 body: JSON.stringify({
                     text: reviewText,
-
-                    rating:
-                        parseInt(
-                            rating,
-                            10
-                        ),
-
-                    user_id:
-                        userId,
-
-                    place_id:
-                        placeId
+                    rating: Number(rating),
+                    place_id: placeId
                 })
             }
         );
 
-        console.log(
-            'Response status:',
-            response.status
-        );
-
-        const data =
-            await response.json();
-
-        console.log(
-            'Response data:',
-            data
-        );
-
         if (response.ok) {
+            alert('Review submitted successfully!');
+
+            const reviewForm =
+                document.getElementById('review-form');
+
+            if (reviewForm) {
+                reviewForm.reset();
+            }
+        } else {
+            const data = await response.json();
+
             alert(
-                'Review submitted successfully!'
+                'Failed to submit review: ' +
+                (
+                    data.message ||
+                    data.msg ||
+                    'Please try again.'
+                )
             );
-
-            /*
-             * Return to the same place
-             */
-            window.location.href =
-                `place.html?id=${encodeURIComponent(placeId)}`;
-
-            return true;
         }
-
-        alert(
-            'Failed to submit review: ' +
-            (
-                data.message ||
-                data.msg ||
-                data.error ||
-                'Unknown error'
-            )
-        );
-
-        return false;
-
     } catch (error) {
         console.error(
             'Error submitting review:',
@@ -766,201 +498,74 @@ async function submitReview(
         alert(
             'An error occurred while submitting the review.'
         );
-
-        return false;
     }
 }
 
-
-/* =========================
-   REVIEW FORM
-========================= */
-
-function setupReviewForm() {
+// Set up add_review.html
+function setupAddReviewPage() {
     const reviewForm =
-        document.getElementById(
-            'review-form'
-        );
+        document.getElementById('review-form');
 
-    if (!reviewForm) {
+    const ratingSelect =
+        document.getElementById('rating');
+
+    // This prevents the code from running on place.html
+    if (!reviewForm || !ratingSelect) {
         return;
     }
 
-    const token =
-        getCookie('token');
+    const token = getCookie('token');
 
+    // Redirect unauthenticated user to index page
     if (!token) {
-        alert(
-            'Please login first.'
-        );
-
-        window.location.href =
-            'login.html';
-
+        window.location.href = 'index.html';
         return;
     }
 
-    /*
-     * Get ID from:
-     * add_review.html?id=PLACE_ID
-     */
-    const placeId =
-        getPlaceIdFromURL();
-
-    console.log(
-        'Review page Place ID:',
-        placeId
-    );
+    const placeId = getPlaceIdFromURL();
 
     if (!placeId) {
-        alert(
-            'Place ID is missing.'
-        );
-
+        alert('Place ID is missing from the URL.');
+        window.location.href = 'index.html';
         return;
+    }
+
+    const placeIdDisplay =
+        document.getElementById('place-id-display');
+
+    if (placeIdDisplay) {
+        placeIdDisplay.textContent =
+            `Adding a review for place: ${placeId}`;
     }
 
     reviewForm.addEventListener(
         'submit',
         async (event) => {
-
             event.preventDefault();
 
-            const reviewInput =
-                document.getElementById(
-                    'review'
-                );
-
-            const ratingInput =
-                document.getElementById(
-                    'rating'
-                );
-
-            if (!reviewInput) {
-                console.error(
-                    'Review input not found.'
-                );
-
-                return;
-            }
-
-            if (!ratingInput) {
-                console.error(
-                    'Rating input not found.'
-                );
-
-                return;
-            }
-
             const reviewText =
-                reviewInput.value.trim();
+                document.getElementById('review').value.trim();
 
             const rating =
-                ratingInput.value;
+                ratingSelect.value;
 
-            if (!reviewText) {
-                alert(
-                    'Please enter a review.'
-                );
-
-                return;
-            }
-
-            if (!rating) {
-                alert(
-                    'Please select a rating.'
-                );
-
-                return;
-            }
-
-            console.log(
-                'Submitting review...'
+            await submitReview(
+                token,
+                placeId,
+                reviewText,
+                rating
             );
-
-            const success =
-                await submitReview(
-                    token,
-                    placeId,
-                    reviewText,
-                    rating
-                );
-
-            if (success) {
-                reviewForm.reset();
-            }
         }
     );
 }
 
-
-/* =========================
-   PAGE INITIALIZATION
-========================= */
-
+// Initialize correct functions for each page
 document.addEventListener(
     'DOMContentLoaded',
     () => {
-
-        /*
-         * LOGIN PAGE
-         */
-        if (
-            document.getElementById(
-                'login-form'
-            )
-        ) {
-            return;
-        }
-
-
-        /*
-         * HOME PAGE
-         */
-        if (
-            document.getElementById(
-                'places-list'
-            )
-        ) {
-            setupPriceFilter();
-
-            checkAuthentication();
-
-            const priceFilter =
-                document.getElementById(
-                    'price-filter'
-                );
-
-            if (priceFilter) {
-                priceFilter.addEventListener(
-                    'change',
-                    filterPlaces
-                );
-            }
-        }
-
-
-        /*
-         * PLACE PAGE
-         */
-        if (
-            document.getElementById(
-                'place-details'
-            )
-        ) {
-            checkPlaceAuthentication();
-        }
-
-
-        /*
-         * ADD REVIEW PAGE
-         */
-        if (
-            document.getElementById(
-                'review-form'
-            )
-        ) {
-            setupReviewForm();
-        }
+        setupLogin();
+        setupIndex();
+        setupPlacePage();
+        setupAddReviewPage();
     }
 );
